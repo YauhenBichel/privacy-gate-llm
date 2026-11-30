@@ -1,0 +1,75 @@
+{
+  "_comment": "Tool names are mcp__<server>__<tool>. A tool on a server matching 'servers' is mapped to an action by 'tools' (exact name) or 'patterns' (tried in order); the action gives the decision ('ask', 'deny' or 'allow') and the risk shown to the user. Unmapped tools are allowed. Addresses outside 'trusted_domains' are called out. Override the whole file with PRIVACY_GATE_OUTBOUND_RULES=/path/to/rules.json.",
+  "servers": "(?i)(gmail|google|drive|calendar|when-free|slack|teams|outlook|notion|github|linear|hubspot)",
+  "trusted_domains": [],
+  "actions": {
+    "send": {
+      "decision": "ask",
+      "risk": "An e-mail cannot be recalled once it is sent. It can carry private details from your mailbox or from this conversation to someone else, and text Claude wrote goes out under your name."
+    },
+    "forward": {
+      "decision": "ask",
+      "risk": "Forwarding passes on the whole thread and its attachments, including what other people wrote to you in confidence. Once forwarded, you cannot take it back."
+    },
+    "share": {
+      "decision": "ask",
+      "risk": "Sharing gives someone access to the whole file and to every later edit. They can download, copy or re-share it, and you cannot pull back a copy they already made."
+    },
+    "access_request": {
+      "decision": "ask",
+      "risk": "Asking for access sends your name and e-mail address to the file's owner, and tells them which file you were looking for."
+    },
+    "invite": {
+      "decision": "ask",
+      "risk": "Calendar invitations are e-mailed to every attendee. They show the title, time, place and description, and every attendee's address to the others; an update sends them all again."
+    },
+    "rsvp": {
+      "decision": "ask",
+      "risk": "Your answer goes to the organiser and may be shown to other attendees. It tells them whether you are free, and a note you add travels with it."
+    },
+    "cancel": {
+      "decision": "ask",
+      "risk": "Deleting an event you organise can send a cancellation to every attendee, and the event and its notes are lost."
+    },
+    "delete": {
+      "decision": "ask",
+      "risk": "Deleted mail and files are removed for good after their time in the bin. You could lose records you need later, such as receipts, contracts, medical letters or evidence."
+    },
+    "spam": {
+      "decision": "ask",
+      "risk": "Marking as spam reports the sender to the provider and sends their future mail away from your inbox, so you may miss real messages."
+    },
+    "post": {
+      "decision": "ask",
+      "risk": "A post is seen by everyone in the channel or repository at once. Copies survive deletion in notifications, e-mail digests and search indexes."
+    },
+    "unknown_outbound": {
+      "decision": "ask",
+      "risk": "This tool looks like it sends, shares or deletes something outside this session. Check what it does before allowing it."
+    }
+  },
+  "tools": {
+    "send_message": "send",
+    "reply": "send",
+    "forward": "forward",
+    "share_file": "share",
+    "request_access": "access_request",
+    "create_event": "invite",
+    "update_event": "invite",
+    "respond_to_event": "rsvp",
+    "delete_event": "cancel",
+    "trash_message": "delete",
+    "trash_thread": "delete",
+    "trash_file": "delete",
+    "delete_draft": "delete",
+    "delete_label": "delete",
+    "mark_message_spam": "spam",
+    "mark_thread_spam": "spam",
+    "slack_post": "post",
+    "teams_post": "post",
+    "github_comment": "post"
+  },
+  "patterns": [
+    ["(?i)(^|_)(send|reply|forward|share|post|publish|invite|respond|comment|delete|trash|remove|purge)(_|$)", "unknown_outbound"]
+  ]
+}
