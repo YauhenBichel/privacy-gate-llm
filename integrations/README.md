@@ -7,6 +7,7 @@ gate may only ever **add** a hold. Keep the deterministic checks you already hav
 |---|---|---|
 | **LiteLLM proxy** | [`litellm/privacy_gate_guardrail.py`](litellm/privacy_gate_guardrail.py) | `action: route` switches the request to `local_model`; `action: block` refuses it. Every message text and tool argument is scored; the verdict is written to `metadata.privacy_gate` |
 | **Open WebUI** | [`open-webui/privacy_gate_filter.py`](open-webui/privacy_gate_filter.py) | a filter function: on a hold the chat is switched to a local model, or refused |
+| **Claude Code** | [`claude-plugin/`](claude-plugin/README.md) | a `PreToolUse` hook: asks before Claude sends, shares, posts or deletes through Gmail, Drive, Calendar and other connectors, and says why it can hurt you |
 | **GitHub Actions** | [`../action.yml`](../action.yml) | fails a pull request whose added lines look like health data, credentials or personal data written as prose, with an annotation on each line |
 | **Any language** | `privacy-gate serve` | a loopback sidecar: `POST /check {"text": ...}`; see [`../docs/INTEGRATION.md`](../docs/INTEGRATION.md) |
 

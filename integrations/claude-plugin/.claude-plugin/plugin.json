@@ -1,0 +1,6 @@
+{
+  "name": "privacy-gate-outbound",
+  "version": "0.1.0",
+  "description": "Asks before Claude sends, shares, posts or deletes through Gmail, Google Drive, Google Calendar and other connectors.",
+  "license": "Apache-2.0"
+}
