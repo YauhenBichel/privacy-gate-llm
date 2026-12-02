@@ -52,7 +52,9 @@ class OutboundGuard(unittest.TestCase):
             self.assertIsNone(run(f"mcp__claude_ai_Gmail__{tool}"), tool)
 
     def test_drive_share_to_anyone_warns_public(self):
-        res = run("mcp__claude_ai_Google_Drive__share_file", {"fileId": "1", "type": "anyone", "role": "reader"})
+        res = run(
+            "mcp__claude_ai_Google_Drive__share_file", {"fileId": "1", "type": "anyone", "role": "reader"}
+        )
         self.assertEqual(decision(res), "ask")
         self.assertIn("re-share", why(res))
         self.assertIn("public", why(res))
@@ -87,7 +89,9 @@ class OutboundGuard(unittest.TestCase):
     def test_deny_rule_denies(self):
         rules = json.loads(json.dumps(RULES))
         rules["actions"]["send"]["decision"] = "deny"
-        self.assertEqual(decision(run("mcp__claude_ai_Gmail__send_message", {"to": "x@example.com"}, rules)), "deny")
+        self.assertEqual(
+            decision(run("mcp__claude_ai_Gmail__send_message", {"to": "x@example.com"}, rules)), "deny"
+        )
 
     def test_fails_closed(self):
         self.assertEqual(decision(guard.run("not json", RULES)), "ask")
@@ -96,11 +100,19 @@ class OutboundGuard(unittest.TestCase):
         self.assertEqual(decision(run("mcp__claude_ai_Gmail__send_message", rules=broken)), "ask")
 
     def test_as_a_hook_process(self):
-        event = {"tool_name": "mcp__claude_ai_Gmail__reply", "tool_input": {"to": "sub@example.com", "subject": "Hi"}}
+        event = {
+            "tool_name": "mcp__claude_ai_Gmail__reply",
+            "tool_input": {"to": "sub@example.com", "subject": "Hi"},
+        }
         env = {k: v for k, v in os.environ.items() if k != "PRIVACY_GATE_OUTBOUND_RULES"}
         proc = subprocess.run(
-            [sys.executable, "-I", str(MODULE_PATH)], input=json.dumps(event),
-            capture_output=True, text=True, env=env, timeout=30, check=False,
+            [sys.executable, "-I", str(MODULE_PATH)],
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+            check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         out = json.loads(proc.stdout)
@@ -109,8 +121,13 @@ class OutboundGuard(unittest.TestCase):
         self.assertIn("sub@example.com", why(out))
 
         quiet = subprocess.run(
-            [sys.executable, "-I", str(MODULE_PATH)], input=json.dumps({"tool_name": "Read", "tool_input": {}}),
-            capture_output=True, text=True, env=env, timeout=30, check=False,
+            [sys.executable, "-I", str(MODULE_PATH)],
+            input=json.dumps({"tool_name": "Read", "tool_input": {}}),
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+            check=False,
         )
         self.assertEqual(quiet.stdout, "")
 

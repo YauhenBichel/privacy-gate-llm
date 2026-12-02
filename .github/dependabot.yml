@@ -22,8 +22,11 @@ updates:
   # The package itself is standard library only (`dependencies = []`), so these are the exact pins around it:
   # the image's lock (docker/requirements.txt), the Gradio Space, and the `dev` group in pyproject.toml.
   # Grouped, so a week of bumps is one PR per directory instead of forty.
+  # Not /docker: with docker/requirements.in next to it, Dependabot re-resolves the lock without the CPU torch
+  # index, which adds CUDA packages and drops setuptools (#58 broke the image that way). Regenerate it by hand
+  # with the command in docker/requirements.txt; the pip-audit job still reports advisories in it weekly.
   - package-ecosystem: "pip"
-    directories: ["/", "/docker", "/demo/gradio"]
+    directories: ["/", "/demo/gradio"]
     schedule:
       interval: "weekly"
     labels: ["dependencies", "python"]
