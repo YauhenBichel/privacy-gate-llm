@@ -25,13 +25,34 @@ DEFAULT_RULES = Path(__file__).resolve().parent / "rules.json"
 
 # Argument names that say who or where a call reaches. Matched case-insensitively.
 TARGET_KEYS = {
-    "to", "cc", "bcc", "recipients", "recipient", "attendees", "attendee", "email", "emailaddress",
-    "emails", "users", "user", "channel", "channel_id", "chat", "team", "repo", "type",
-    "permission", "permissions", "domain", "sharewith",
+    "to",
+    "cc",
+    "bcc",
+    "recipients",
+    "recipient",
+    "attendees",
+    "attendee",
+    "email",
+    "emailaddress",
+    "emails",
+    "users",
+    "user",
+    "channel",
+    "channel_id",
+    "chat",
+    "team",
+    "repo",
+    "type",
+    "permission",
+    "permissions",
+    "domain",
+    "sharewith",
 }
 SUBJECT_KEYS = {"subject", "summary", "title", "name"}
 MAX_SHOWN = 8
-GENERIC_RISK = "This call reaches outside this session and may not be reversible. Check it before allowing it."
+GENERIC_RISK = (
+    "This call reaches outside this session and may not be reversible. Check it before allowing it."
+)
 PUBLIC_MARKERS = {"anyone", "anyonewithlink", "public", "domain"}
 EMAIL = re.compile(r"[^@\s<>,;]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 
@@ -46,7 +67,7 @@ def split_tool_name(tool_name: str) -> tuple[str, str] | None:
     """mcp__<server>__<tool> -> (server, tool). Server names may contain single underscores."""
     if not tool_name.startswith("mcp__"):
         return None
-    server, sep, tool = tool_name[len("mcp__"):].rpartition("__")
+    server, sep, tool = tool_name[len("mcp__") :].rpartition("__")
     if not sep or not server or not tool:
         return None
     return server, tool
@@ -90,7 +111,11 @@ def _flatten(value: Any) -> list[str]:
         return [s for item in value for s in _flatten(item)]
     if isinstance(value, dict):
         # An attendee or permission object: keep the identifying fields, not every field.
-        keep = [value[k] for k in ("email", "emailAddress", "address", "name", "role", "type", "domain") if k in value]
+        keep = [
+            value[k]
+            for k in ("email", "emailAddress", "address", "name", "role", "type", "domain")
+            if k in value
+        ]
         return [s for item in (keep or list(value.values())) for s in _flatten(item)]
     return []
 
@@ -182,7 +207,9 @@ def run(raw: str, rules: dict[str, Any] | None) -> dict[str, Any] | None:
     if not tool_name.startswith("mcp__"):
         return None
     if rules is None:
-        return output("ask", f"privacy-gate: rules could not be loaded, so {tool_name} needs your confirmation.")
+        return output(
+            "ask", f"privacy-gate: rules could not be loaded, so {tool_name} needs your confirmation."
+        )
     decision, risk = decide(tool_name, rules)
     if decision == "allow":
         return None
