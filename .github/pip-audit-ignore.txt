@@ -7,3 +7,8 @@
 #   GHSA-xxxx-xxxx-xxxx  # 2026-11-20: only reachable through <feature>, which we never call; drop when <pkg> 2.1 ships
 #
 # Keep this list empty when you can. An ignore is per advisory, never per package.
+
+PYSEC-2026-4403  # 2026-12-13: orjson 3.13.0, pulled in only by gradio in the Space (demo/gradio); no fixed release yet. Remove when orjson ships a fix and the Space pins it.
+PYSEC-2026-4404  # 2026-12-13: orjson 3.13.0, pulled in only by gradio in the Space (demo/gradio); no fixed release yet. Remove when orjson ships a fix and the Space pins it.
+PYSEC-2026-4405  # 2026-12-13: orjson 3.13.0, pulled in only by gradio in the Space (demo/gradio); no fixed release yet. Remove when orjson ships a fix and the Space pins it.
+PYSEC-2026-4406  # 2026-12-13: orjson 3.13.0, pulled in only by gradio in the Space (demo/gradio); no fixed release yet. Remove when orjson ships a fix and the Space pins it.
