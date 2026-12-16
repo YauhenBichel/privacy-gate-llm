@@ -1,6 +1,7 @@
 {
-  "_comment": "Tool names are mcp__<server>__<tool>. A tool on a server matching 'servers' is mapped to an action by 'tools' (exact name) or 'patterns' (tried in order); the action gives the decision ('ask', 'deny' or 'allow') and the risk shown to the user. Unmapped tools are allowed. Addresses outside 'trusted_domains' are called out. Override the whole file with PRIVACY_GATE_OUTBOUND_RULES=/path/to/rules.json.",
-  "servers": "(?i)(gmail|google|drive|calendar|when-free|slack|teams|outlook|notion|github|linear|hubspot)",
+  "_comment": "Tool names are mcp__<server>__<tool>. A tool on a server matching 'servers' is mapped to an action by 'tools' (exact name) or 'patterns' (tried in order); the action gives the decision ('ask', 'deny' or 'allow') and the risk shown to the user. 'servers' is matched against the whole server name, one word (split on '_' or '-') at a time, so 'lab-notes' or 'picture-tool' never match; keep it in step with the matcher in hooks.json, which decides whether Python starts at all. Unmapped tools are allowed. 'on_secret': 'deny' refuses an outbound call whose arguments carry a password, key or token ('ask' keeps the action's decision). Addresses outside 'trusted_domains' are called out. Override the whole file with PRIVACY_GATE_OUTBOUND_RULES=/path/to/rules.json.",
+  "servers": "(?i)^(?:[a-z0-9]+[_-])*(?:gmail|google|drive|calendar|when-free|slack|teams|outlook|notion|github|linear|hubspot)(?:[_-][a-z0-9]+)*$",
+  "on_secret": "deny",
   "trusted_domains": [],
   "actions": {
     "send": {

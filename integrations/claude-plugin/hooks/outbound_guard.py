@@ -9,6 +9,12 @@ Reads the hook event as JSON on stdin and, for an outbound call, prints a decisi
 
 Printing nothing leaves the call to Claude Code's normal permission rules. Standard library only.
 When the input cannot be read, the hook fails closed: it asks rather than staying silent.
+
+For an outbound call it also judges what is being sent: the privacy-gate rules (the installed
+`privacy_gate` package when this Python has it, else the copy of `privacy-v2.json` next to this file)
+read every argument except the recipients. A credential in the payload turns the decision into `deny`
+(`"on_secret"` in rules.json); other findings are named, by kind and count, never by value. No model is
+called here: the hook runs before every watched call and must stay fast and deterministic.
 """
 
 from __future__ import annotations
@@ -17,11 +23,16 @@ import json
 import os
 import re
 import sys
+from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 RULES_ENV = "PRIVACY_GATE_OUTBOUND_RULES"
 DEFAULT_RULES = Path(__file__).resolve().parent / "rules.json"
+DETECTOR_RULES = Path(__file__).resolve().parent / "privacy-v2.json"
+# Safety limit on how much of a payload is scanned; a judgement on a cut payload says so.
+MAX_SCAN_CHARS = 256_000
 
 # Argument names that say who or where a call reaches. Matched case-insensitively.
 TARGET_KEYS = {
@@ -173,7 +184,159 @@ def warnings(targets: list[str], rules: dict[str, Any]) -> list[str]:
     return found
 
 
-def reason(tool_name: str, tool_input: Any, risk: str, rules: dict[str, Any]) -> str:
+# --- What is being sent -------------------------------------------------------------------------------
+
+#: text -> the category of each finding.
+Scan = Callable[[str], list[str]]
+
+
+def _luhn(text: str) -> bool:
+    number = [ord(ch) - 48 for ch in text if "0" <= ch <= "9"]
+    if not 13 <= len(number) <= 19:
+        return False
+    total = 0
+    for position, value in enumerate(reversed(number)):
+        if position % 2 == 1:
+            value = value * 2 - 9 if value > 4 else value * 2
+        total += value
+    return total % 10 == 0
+
+
+def _letter_and_digit(text: str) -> bool:
+    return any(ch.isascii() and ch.isalpha() for ch in text) and any("0" <= ch <= "9" for ch in text)
+
+
+# The validators the fallback can run. A rule whose validator is not here is skipped by the fallback
+# (phone, IBAN, national ids, private addresses), so the fallback misses some findings, never invents them.
+FALLBACK_VALIDATORS: dict[str, Callable[[str], bool]] = {"luhn": _luhn, "letter_and_digit": _letter_and_digit}
+
+
+def fallback_scanner(data: dict[str, Any]) -> Scan:
+    """The ruleset's patterns, `except` and `except_values` on the raw text: no decoding of encoded views."""
+    compiled = []
+    for rule in data.get("rules", []):
+        validator = rule.get("validator")
+        if validator and validator not in FALLBACK_VALIDATORS:
+            continue
+        patterns = []
+        for pattern in rule.get("patterns", []):
+            regex, group = (
+                (pattern, 0) if isinstance(pattern, str) else (pattern["regex"], pattern.get("group", 0))
+            )
+            patterns.append((re.compile(regex, re.ASCII), int(group)))
+        excepts = [re.compile(e, re.ASCII) for e in rule.get("except", []) or []]
+        values = {str(v).replace(" ", "").replace("-", "") for v in rule.get("except_values", []) or []}
+        check = FALLBACK_VALIDATORS.get(validator) if validator else None
+        compiled.append((rule["category"], patterns, check, excepts, values))
+
+    def scan(text: str) -> list[str]:
+        found: list[str] = []
+        for category, patterns, check, excepts, values in compiled:
+            spans: set[tuple[int, int]] = set()
+            for regex, group in patterns:
+                for match in regex.finditer(text):
+                    start, end = match.span(group)
+                    value = text[start:end]
+                    if start < 0 or start == end or (check is not None and not check(value)):
+                        continue
+                    if any(e.fullmatch(value) for e in excepts):
+                        continue
+                    if values and value.replace(" ", "").replace("-", "") in values:
+                        continue
+                    if not any(s < end and start < e for s, e in spans):
+                        spans.add((start, end))
+            found.extend(category for _ in spans)
+        return found
+
+    return scan
+
+
+def load_detector(path: Path | None = None) -> tuple[Scan, dict[str, Any]]:
+    """(scan, categories): the privacy-gate guard when importable, else the fallback over `path`."""
+    try:
+        from privacy_gate.guard.detect import detect
+        from privacy_gate.guard.rules import Ruleset
+
+        ruleset = Ruleset.load()
+    except Exception:  # not installed, or this Python is older than the package needs (it wants 3.11)
+        pass
+    else:
+        categories = {name: {"title": c.title, "action": c.action} for name, c in ruleset.categories.items()}
+        return (lambda text: [f.category for f in detect(text, ruleset)]), categories
+    with (path or DETECTOR_RULES).open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    return fallback_scanner(data), data.get("categories", {})
+
+
+def payload_texts(tool_input: Any) -> list[str]:
+    """Every string argument except the recipients: those are reported separately and are addresses by design."""
+    texts: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if str(key).lower() not in TARGET_KEYS:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, str) and node:
+            texts.append(node)
+
+    walk(tool_input)
+    return texts
+
+
+class Judgement:
+    """What the rules found in a payload. A plain class: the hook is loaded by path and runs on Python 3.9."""
+
+    def __init__(
+        self, titles: dict[str, str] | None = None, blocks: set[str] | None = None, error: bool = False
+    ) -> None:
+        self.found: Counter[str] = Counter()
+        self.titles = titles or {}
+        self.blocks = blocks or set()
+        self.cut = False
+        self.error = error
+
+    def line(self) -> str:
+        """One line the user sees: what was found, by kind and count, or that nothing was."""
+        if self.error:
+            return "Judgement: the payload could not be scanned, so nothing is known about what it carries."
+        cut = f" (first {MAX_SCAN_CHARS // 1000} KB scanned)" if self.cut else ""
+        if not self.found:
+            return f"Judgement: no personal data or secrets found in what is sent{cut}."
+        order = sorted(self.found, key=lambda c: (c not in self.blocks, -self.found[c], c))
+        parts = [f"{self.found[c]} x {self.titles.get(c, c).lower()}" for c in order]
+        return f"Judgement: found {', '.join(parts)} in what is sent{cut}."
+
+
+def judge(tool_input: Any, detector: tuple[Scan, dict[str, Any]] | None) -> Judgement:
+    if detector is None:
+        return Judgement(error=True)
+    scan, categories = detector
+    result = Judgement(
+        titles={name: spec.get("title", name) for name, spec in categories.items()},
+        blocks={name for name, spec in categories.items() if spec.get("action") == "block"},
+    )
+    budget = MAX_SCAN_CHARS
+    try:
+        for text in payload_texts(tool_input):
+            if budget <= 0:
+                result.cut = True
+                break
+            if len(text) > budget:
+                text, result.cut = text[:budget], True
+            budget -= len(text)
+            result.found.update(scan(text))
+    except Exception:  # a detector bug must not open the gate: report it and keep the base decision
+        return Judgement(error=True)
+    return result
+
+
+def reason(
+    tool_name: str, tool_input: Any, risk: str, rules: dict[str, Any], judgement: Judgement | None = None
+) -> str:
     server, tool = split_tool_name(tool_name) or ("?", tool_name)
     targets, subject = describe(tool_input)
     lines = [f"privacy-gate: Claude wants to run {tool} on {server}."]
@@ -182,8 +345,15 @@ def reason(tool_name: str, tool_input: Any, risk: str, rules: dict[str, Any]) ->
         lines.append(f"To: {', '.join(targets[:MAX_SHOWN])}{more}")
     if subject:
         lines.append(f'Subject: "{subject[:120]}"')
+    if judgement is not None:
+        lines.append(judgement.line())
     lines.append(f"Why this can hurt you: {risk}")
     lines.extend(f"Warning: {w}" for w in warnings(targets, rules))
+    if judgement is not None:
+        carried = sorted(c for c in judgement.found if c in judgement.blocks and c != "secret")
+        if carried:
+            names = ", ".join(judgement.titles.get(c, c).lower() for c in carried)
+            lines.append(f"Warning: it carries {names}; check that this recipient should have it.")
     return "\n".join(lines)
 
 
@@ -197,7 +367,9 @@ def output(decision: str, why: str) -> dict[str, Any]:
     }
 
 
-def run(raw: str, rules: dict[str, Any] | None) -> dict[str, Any] | None:
+def run(
+    raw: str, rules: dict[str, Any] | None, detector: Callable[[], tuple[Scan, dict[str, Any]]] | None = None
+) -> dict[str, Any] | None:
     try:
         event = json.loads(raw)
         tool_name = str(event.get("tool_name", ""))
@@ -213,7 +385,17 @@ def run(raw: str, rules: dict[str, Any] | None) -> dict[str, Any] | None:
     decision, risk = decide(tool_name, rules)
     if decision == "allow":
         return None
-    return output(decision, reason(tool_name, tool_input, risk, rules))
+    # The detector is loaded only now: unwatched and read-only calls never pay for it.
+    try:
+        loaded = (detector or load_detector)()
+    except Exception:
+        loaded = None
+    judgement = judge(tool_input, loaded)
+    why = reason(tool_name, tool_input, risk, rules, judgement)
+    if judgement.found["secret"] and rules.get("on_secret", "deny") == "deny":
+        decision = "deny"
+        why += "\nDenied: a password, key or token is in what Claude would send. Remove it and try again."
+    return output(decision, why)
 
 
 def main() -> int:
