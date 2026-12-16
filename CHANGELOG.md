@@ -2,6 +2,29 @@
 
 All notable changes. The head file has its own history in `docs/JOURNAL.md`; a new head is a new minor version.
 
+## Unreleased
+
+Claude Code plugin **privacy-gate-outbound 0.2.0** (`integrations/claude-plugin`): it starts only for outbound
+connectors, and it judges what is sent.
+
+- **Narrow matcher.** The `PreToolUse` matcher was `^mcp__`, so Python started for every MCP tool, read-only
+  servers included. It is now anchored to servers with one of the words `gmail`, `google`, `drive`, `calendar`,
+  `when-free`, `slack`, `teams`, `outlook`, `notion`, `github`, `linear` or `hubspot` in their name; other
+  servers never start the hook.
+- **Anchored `servers`.** The regex in `hooks/rules.json` matches the same words, whole and `_`/`-` separated,
+  so names such as `gmailish` or `myslackbot` are not watched. A test checks that it agrees with the matcher.
+- **Judgement line.** The prompt says what the text Claude would send carries (not the recipients), found with
+  the `privacy-v2` detectors, by kind and count only, never a value. It adds a warning for card numbers,
+  patient or national IDs and identity-document images.
+- **Refuse secrets.** New rules key `on_secret` (default `"deny"`): a password, key or token in what is sent
+  refuses the call; `"ask"` keeps asking.
+- **Runs without the package.** Without `privacy_gate` importable (the hook runs `python3 -I`), it uses a copy of
+  the compiled rules, `hooks/privacy-v2.json`, and a standard-library fallback that skips the rules needing phone,
+  IBAN, national-ID or IP validators. A test keeps the copy equal to `src/privacy_gate/guard/privacy-v2.json`.
+- **Bounded and fail closed.** At most 256 KB is scanned, and the line says when it was cut. A detector that
+  cannot load or fails keeps the ask and says so. Reads never load the detector, and there is no model call.
+- Tests for the plugin: 11 to 24.
+
 ## 1.1.0 — 2026-11-26
 
 Renamed on PyPI: the distribution is now **`privacy-gate-llm`**, the same name as the repository, without the

@@ -1,9 +1,9 @@
 {
-  "description": "Outbound guard: ask before a connector tool sends, shares, posts or deletes.",
+  "description": "Outbound guard: ask before a connector tool sends, shares, posts or deletes, and judge what it carries.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__",
+        "matcher": "^mcp__(?:[A-Za-z0-9]+[_-])*(?:[Gg]mail|[Gg]oogle|[Dd]rive|[Cc]alendar|when-free|[Ss]lack|[Tt]eams|[Oo]utlook|[Nn]otion|[Gg]it[Hh]ub|[Ll]inear|[Hh]ub[Ss]pot)(?:[_-][A-Za-z0-9]+)*__.+$",
         "hooks": [
           {
             "type": "command",
