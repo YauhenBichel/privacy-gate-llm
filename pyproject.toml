@@ -81,13 +81,13 @@ include = [
 # or `pip install --group dev` (pip 25.1+).
 [dependency-groups]
 dev = [
-  "ruff==0.17.6",
-  "mypy==2.4.1",
+  "ruff==0.17.7",
+  "mypy==2.5.0",
   "coverage==7.18.0",
   "build==1.6.1",
   "twine==7.0.0",
   "pre-commit==4.7.0",
-  "pyyaml==6.0.4",  # scripts/build_rules.py only; the same pin the guard-rules CI job uses
+  "pyyaml==6.0.5",  # scripts/build_rules.py only; the same pin the guard-rules CI job uses
 ]
 
 [tool.ruff]
