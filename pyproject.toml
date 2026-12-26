@@ -81,7 +81,7 @@ include = [
 # or `pip install --group dev` (pip 25.1+).
 [dependency-groups]
 dev = [
-  "ruff==0.17.7",
+  "ruff==0.17.8",
   "mypy==2.5.0",
   "coverage==7.18.0",
   "build==1.6.1",
